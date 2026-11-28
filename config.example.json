@@ -1,0 +1,11 @@
+{
+  "endpoint": "https://app.example.com/rails/action_mailbox/relay/inbound_emails",
+  "auth_type": "basic",
+  "username": "actionmailbox",
+  "password_file": "/run/secrets/relay_password",
+  "content_type": "message/rfc822",
+  "headers": {},
+  "timeout": "60s",
+  "max_message_bytes": 26214400,
+  "allow_insecure_http": false
+}

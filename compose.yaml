@@ -1,0 +1,28 @@
+services:
+  exim:
+    build: .
+    image: smtp-http-relay:local
+    restart: unless-stopped
+    ports:
+      - "25:8025"
+    volumes:
+      - exim-spool:/var/spool/exim
+      - ./config/exim.conf:/run/config/exim.conf:ro
+      - ./config.json:/run/config/relay.json:ro
+      # Mount the certificate files here when enabling STARTTLS in exim.conf.
+      # - ./secrets/mail_tls_certificate:/run/secrets/mail_tls_certificate:ro
+      # - ./secrets/mail_tls_key:/run/secrets/mail_tls_key:ro
+    secrets:
+      - relay_password
+    healthcheck:
+      test: ["CMD", "exim", "-bV"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+secrets:
+  relay_password:
+    file: ./secrets/relay_password
+
+volumes:
+  exim-spool:
