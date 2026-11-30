@@ -1,4 +1,4 @@
-FROM golang:1.25-alpine3.24 AS relay-build
+FROM golang:1.27.4-alpine3.24 AS relay-build
 
 WORKDIR /src
 COPY go.mod ./
