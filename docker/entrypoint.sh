@@ -27,6 +27,9 @@ if [ ! -r /run/config/relay.json ]; then
   exit 78
 fi
 
+mkdir -p /var/spool/exim/input /var/spool/exim/msglog /var/spool/exim/db
+chown -R exim:exim /var/spool/exim
+
 busybox syslogd -n -O - &
 
 if [ -r /run/secrets/relay_password ]; then
