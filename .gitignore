@@ -4,3 +4,9 @@
 .env
 .env.*
 !.env.example
+
+# Local production deployment configuration and credentials
+/config/production.exim.conf
+/config/production.relay.json
+/.kamal/secrets
+/secrets/relay_password

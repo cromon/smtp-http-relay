@@ -1,0 +1,43 @@
+service: smtp-http-relay
+image: ghcr.io/cromon/smtp-http-relay:<%= ENV.fetch("SMTP_HTTP_RELAY_IMAGE_TAG", "latest") %>
+minimum_version: 2.11.0
+
+registry:
+  server: ghcr.io
+  username: <%= ENV.fetch("KAMAL_REGISTRY_USERNAME") %>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+
+ssh:
+  user: deploy
+
+accessories:
+  smtp_http_relay:
+    service: smtp-http-relay
+    image: ghcr.io/cromon/smtp-http-relay:<%= ENV.fetch("SMTP_HTTP_RELAY_IMAGE_TAG", "latest") %>
+    host: <%= ENV.fetch("SMTP_HTTP_RELAY_HOST") %>
+    port: "25:8025"
+    options:
+      restart: unless-stopped
+    directories:
+      - /srv/smtp-http-relay/spool:/var/spool/exim
+    files:
+      - local: config/production.exim.conf
+        remote: /run/config/exim.conf
+        mode: "0644"
+      - local: config/production.relay.json
+        remote: /run/config/relay.json
+        mode: "0644"
+      - local: secrets/relay_password
+        remote: /run/secrets/relay_password
+        mode: "0600"
+      # Uncomment when TLS is enabled in the Exim config:
+      # - local: secrets/mail_tls_certificate
+      #   remote: /run/secrets/mail_tls_certificate
+      #   mode: "0644"
+      # - local: secrets/mail_tls_key
+      #   remote: /run/secrets/mail_tls_key
+      #   mode: "0600"

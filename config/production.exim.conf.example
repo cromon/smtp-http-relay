@@ -1,0 +1,52 @@
+# Production values for this relay instance. Copy to production.exim.conf.
+primary_hostname = mail.inbound.example.com
+daemon_smtp_ports = 8025
+local_interfaces = 0.0.0.0
+message_size_limit = 25M
+spool_directory = /var/spool/exim
+
+domainlist local_domains = inbound.example.com
+addresslist allowed_recipients = recipient@inbound.example.com
+
+acl_smtp_rcpt = acl_check_rcpt
+
+begin acl
+
+acl_check_rcpt:
+  accept hosts = :
+  require message = HELO/EHLO is required
+    condition = ${if def:sender_helo_name}
+  accept domains = +local_domains
+    recipients = +allowed_recipients
+  deny message = relay not permitted
+
+begin routers
+
+http_relay:
+  driver = accept
+  domains = +local_domains
+  transport = http_relay_pipe
+  no_more
+
+begin transports
+
+http_relay_pipe:
+  driver = pipe
+  command = /usr/local/bin/email-http-relay
+  user = exim
+  group = exim
+  environment = EMAIL_HTTP_RELAY_CONFIG=/run/config/relay.json
+  message_prefix =
+  message_suffix =
+  temp_errors = *
+  timeout_defer = true
+  log_defer_output = true
+
+begin retry
+
+* * F,2h,15m; G,16h,1h,1.5; F,4d,6h
+
+# Enable after mounting a valid certificate and private key for this hostname:
+# tls_advertise_hosts = *
+# tls_certificate = /run/secrets/mail_tls_certificate
+# tls_privatekey = /run/secrets/mail_tls_key

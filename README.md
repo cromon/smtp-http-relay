@@ -106,12 +106,82 @@ Only after the local checks pass: configure TLS, publish the subdomain MX/A reco
 - Do not expose submission ports or add a broad relay route. The sample accepts only explicitly listed recipients and has no outbound relay router.
 - Set realistic message size and queue-retention limits for your workload.
 
-## Deployment
+## Deployment with Kamal
 
-Keep this project as the reusable source of truth. For the first production deployment, follow the existing SFTP ops pattern: sync/copy this bundle to a stable host directory such as `/home/inbound-mail-relay`, keep its ignored runtime `config.json`, secrets, and Exim spool on the server, and run it with Docker Compose. This keeps SMTP port 25 and queued mail independent of the Rails app release cycle.
+The relay runs as an independent Kamal accessory. It does not deploy with the Rails app and does not use Kamal Proxy: Exim publishes host TCP port 25 directly. Its Exim spool is mounted at `/srv/smtp-http-relay/spool`, so queued messages survive container replacement.
 
-Kamal accessories are a viable later option, and the app already uses one for the ingestion provisioner. For this service, standalone Compose is simpler initially because it needs public port 25, durable queue storage, host TLS files, and its own DNS/SMTP readiness lifecycle. Do not duplicate the source into app `ops/`; add a small sync/deploy wrapper like the existing ingestion ops script if deployment automation is needed.
+### One-time setup
+
+1. Use a Kamal operator checkout of this repository with Kamal 2.11 or newer, Docker Buildx, and SSH access to the target server as `deploy`. The relay can share the Rails server, but remains independently managed.
+2. Copy the runtime templates and edit them for the mail domain, accepted recipient, and Rails Action Mailbox endpoint:
+
+   ```bash
+   cp config/production.exim.conf.example config/production.exim.conf
+   cp config/production.relay.json.example config/production.relay.json
+   cp .kamal/secrets.example .kamal/secrets
+   mkdir -p secrets
+   openssl rand -hex 32 > secrets/relay_password
+   chmod 600 secrets/relay_password
+   ```
+
+3. Put the same generated password in the Rails Action Mailbox ingress credentials. Edit `.env` with the SSH host/IP, GitHub username, and image release tag. Add a GitHub Container Registry token with package read access to `.kamal/secrets` (and use a token with package write access for publishing). Load the non-secret settings in the shell and authenticate Docker to GHCR:
+
+   ```bash
+   cp .env.example .env
+   # Edit .env and .kamal/secrets with your values.
+   set -a; . ./.env; set +a
+   docker login ghcr.io --username "$KAMAL_REGISTRY_USERNAME"
+   ```
+
+   Docker prompts for the registry token. `kamal` reads the pull token from `.kamal/secrets`.
+4. Build and publish the image, then boot the accessory:
+
+   ```bash
+   docker buildx build --platform linux/amd64 \
+     --tag "ghcr.io/cromon/smtp-http-relay:${SMTP_HTTP_RELAY_IMAGE_TAG}" \
+     --push .
+   kamal accessory boot smtp_http_relay
+   kamal accessory details smtp_http_relay
+   kamal accessory logs smtp_http_relay --lines 100
+   ```
+
+Kamal uploads the ignored production config and password from the operator checkout. The entrypoint installs the password into the container with read access limited to Exim. Do not commit those runtime files.
+
+### Updating the relay
+
+For a code/image update, choose a new image tag, build and push it, then reboot just this accessory. For a config or credential file update, keep the image tag and reboot the accessory so Kamal uploads the changed files:
+
+```bash
+set -a; . ./.env; set +a
+export SMTP_HTTP_RELAY_IMAGE_TAG=v0.1.1
+
+docker buildx build --platform linux/amd64 \
+  --tag "ghcr.io/cromon/smtp-http-relay:${SMTP_HTTP_RELAY_IMAGE_TAG}" \
+  --push .
+kamal accessory reboot smtp_http_relay
+kamal accessory logs smtp_http_relay --lines 100
+```
+
+`kamal deploy` in the Rails repo does not reboot this relay. The Rails app and relay have separate release commands and can be rolled forward independently. Reboot briefly interrupts SMTP acceptance while the container restarts; the persistent Exim queue remains on disk.
+
+Useful operations:
+
+```bash
+kamal accessory details smtp_http_relay
+kamal accessory logs smtp_http_relay --lines 100
+kamal accessory restart smtp_http_relay
+kamal accessory stop smtp_http_relay
+kamal accessory start smtp_http_relay
+```
+
+Avoid `kamal accessory remove` for routine maintenance. It removes the accessory's data directory as well as its container/image and can discard queued mail.
+
+### DNS and server checks
+
+For `spotify.dm@inbound.cromon.digital`, configure the production Exim file to accept `inbound.cromon.digital` and that complete recipient. Publish an MX record for `inbound.cromon.digital` pointing to a mail hostname such as `mail.inbound.cromon.digital`, plus an A record for that hostname to the server. Keep the apex `cromon.digital` Fastmail MX records unchanged. Confirm the provider firewall and server firewall allow inbound TCP 25. If using STARTTLS, place the certificate/key files under `secrets/`, uncomment their file mappings in `config/deploy.yml`, and enable the TLS lines in the Exim config before exposing the MX record.
+
+First verify the running accessory and send a controlled SMTP test from outside the server. End-to-end Action Mailbox processing also requires the Rails app to enable `config.action_mailbox.ingress = :relay` and to use the same ingress password as the relay. Only then send a test email to the actual configured recipient and confirm Rails creates and processes the inbound email.
 
 ## Project status
 
-This is an initial implementation. Complete the test plan, validate the container's Exim configuration and STARTTLS behavior, and run an end-to-end message through the chosen endpoint before production use. Choose a project license before publishing.
+The relay implementation and Kamal accessory deployment are in place. Complete the test plan, validate the container's Exim configuration and STARTTLS behavior, and run an end-to-end message through the chosen endpoint before production use.

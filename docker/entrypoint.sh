@@ -14,4 +14,8 @@ if [ ! -r /run/config/relay.json ]; then
   exit 78
 fi
 
+if [ -r /run/secrets/relay_password ]; then
+  install -o exim -g exim -m 0400 /run/secrets/relay_password /run/config/relay_password
+fi
+
 exec "$@"
