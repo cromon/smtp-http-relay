@@ -9,10 +9,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/email-http-relay .
 FROM alpine:3.24.4
 
 RUN apk add --no-cache exim ca-certificates tini \
-    && mkdir -p /run/config /var/log/exim \
-    && ln -sf /dev/stdout /var/log/exim/mainlog \
-    && ln -sf /dev/stderr /var/log/exim/panic \
-    && ln -sf /dev/stderr /var/log/exim/reject
+    && mkdir -p /run/config /var/log/exim
 
 COPY --from=relay-build /out/email-http-relay /usr/local/bin/email-http-relay
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh

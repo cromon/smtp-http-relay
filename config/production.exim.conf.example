@@ -4,6 +4,7 @@ daemon_smtp_ports = 8025
 local_interfaces = 0.0.0.0
 message_size_limit = 25M
 spool_directory = /var/spool/exim
+log_file_path = syslog
 
 domainlist local_domains = inbound.example.com
 addresslist allowed_recipients = recipient@inbound.example.com
